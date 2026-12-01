@@ -15,7 +15,9 @@
 
 1. **直接双击 `index.html`**：`file://` 下浏览器会拦截本地纹理读取，程序检测到该协议后自动注入内嵌的 base64 资源（`js/assets/assets-data.js`），双击即可运行。
 2. **本地服务器**：在项目目录执行 `python -m http.server 8123`，浏览器访问 `http://127.0.0.1:8123`，此模式加载原始图片文件。
-3. **公网 URL**：部署在 GitHub Pages，点击链接即可运行（见仓库地址）。
+3. **公网 URL**：部署在 GitHub Pages，点击链接即可运行：
+   - 演示地址：https://kai460538-create.github.io/ap3-light-texture/
+   - 源码仓库：https://github.com/kai460538-create/ap3-light-texture
 
 要求浏览器支持 WebGL2（Chrome、Edge、Firefox 近年版本均可）。
 
