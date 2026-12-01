@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AP3 · 光影展厅</title>
+<style>
+    /* ============ 基础 ============ */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+        width: 100%; height: 100%; overflow: hidden;
+        background: #05070c; color: #e6edf7;
+        font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    #glcanvas {
+        display: block; width: 100vw; height: 100vh; cursor: crosshair;
+        /* 拖动时不要触发浏览器的选择/拖动默认行为（那会留下蓝色拖痕） */
+        touch-action: none;
+        user-select: none; -webkit-user-select: none;
+        -webkit-user-drag: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    #glcanvas.dragging { cursor: grabbing; }
+
+    /* ============ 标题 ============ */
+    #title {
+        position: fixed; top: 14px; left: 14px; z-index: 5;
+        font-size: 15px; font-weight: 600; letter-spacing: .6px;
+        color: #cfd9ee; text-shadow: 0 1px 4px rgba(0,0,0,.75);
+        background: rgba(10, 14, 24, .55); padding: 8px 14px; border-radius: 9px;
+        border: 1px solid rgba(120, 160, 255, .18); backdrop-filter: blur(8px);
+    }
+    #title .sep { color: #5b6d8c; margin: 0 6px; }
+    #title span { color: #ffcf85; }
+
+    /* ============ HUD ============ */
+    #hud {
+        position: fixed; left: 14px; top: 62px; z-index: 5;
+        font-size: 12.5px; line-height: 1.85; letter-spacing: .2px;
+        background: rgba(10, 14, 24, .58); padding: 10px 14px; border-radius: 9px;
+        border: 1px solid rgba(120, 160, 255, .14); backdrop-filter: blur(8px);
+        min-width: 230px; max-width: 340px; pointer-events: none;
+    }
+    #hud .k { color: #8fa5c9; }
+    #hud .v { color: #ffd27a; font-variant-numeric: tabular-nums; }
+    #hud .ok { color: #7fe0a8; }
+    #hud .bad { color: #ff8a8a; }
+    #hud hr { border: 0; border-top: 1px solid rgba(120,160,255,.12); margin: 6px 0; }
+
+    /* ============ 参数面板 ============ */
+    #panel {
+        position: fixed; right: 14px; top: 14px; bottom: 14px; z-index: 6;
+        width: 268px; display: flex; flex-direction: column;
+        background: rgba(10, 14, 24, .74); border: 1px solid rgba(120, 160, 255, .18);
+        border-radius: 12px; backdrop-filter: blur(10px);
+        box-shadow: 0 10px 34px rgba(0,0,0,.55); user-select: none;
+    }
+    #panel h2 {
+        font-size: 13.5px; font-weight: 600; color: #a9c0f0; letter-spacing: 1.2px;
+        padding: 14px 16px 10px; display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+    }
+    #panel h2::before { content: ""; width: 3px; height: 13px; background: #5b8cff; border-radius: 2px; }
+    #panelBody { overflow-y: auto; padding: 0 16px 16px; flex: 1 1 auto; scrollbar-width: thin; }
+    #panelBody::-webkit-scrollbar { width: 6px; }
+    #panelBody::-webkit-scrollbar-thumb { background: rgba(120,160,255,.3); border-radius: 3px; }
+
+    .section { border-top: 1px solid rgba(120,160,255,.14); padding-top: 10px; margin-top: 12px; }
+    .section > .head {
+        font-size: 11.5px; color: #7f94b8; letter-spacing: 1.6px; text-transform: uppercase;
+        margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 2px; }
+    .row label { font-size: 12.5px; color: #c6d3ec; }
+    .row .val {
+        font-size: 11.5px; color: #ffd27a; min-width: 42px; text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+        background: rgba(120,160,255,.22); border-radius: 3px; outline: none; margin: 4px 0 6px; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px;
+        border-radius: 50%; background: #5b8cff; border: 2px solid #0b1220; cursor: pointer;
+        box-shadow: 0 0 6px rgba(91,140,255,.75); }
+    input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%;
+        background: #5b8cff; border: 2px solid #0b1220; cursor: pointer; }
+    input[type=range]:disabled { opacity: .4; }
+
+    .chk { display: flex; align-items: center; gap: 8px; margin: 7px 0; font-size: 12.5px;
+        color: #c6d3ec; cursor: pointer; }
+    .chk input { accent-color: #5b8cff; width: 14px; height: 14px; cursor: pointer; }
+    .chk .tag { margin-left: auto; font-size: 10.5px; color: #6f86ab; }
+
+    .btn {
+        display: block; width: 100%; margin: 6px 0; padding: 8px 10px; font-size: 12.5px;
+        color: #dbe6ff; background: rgba(91,140,255,.12); border: 1px solid rgba(91,140,255,.32);
+        border-radius: 8px; cursor: pointer; letter-spacing: .4px; text-align: center;
+        transition: background .15s, border-color .15s, transform .06s;
+        font-family: inherit;
+    }
+    .btn:hover { background: rgba(91,140,255,.24); }
+    .btn:active { transform: translateY(1px); }
+    .btn.active { background: rgba(255, 190, 110, .22); border-color: rgba(255,190,110,.6); color: #ffe0b0; }
+    .btn-group { display: flex; gap: 6px; }
+    .btn-group .btn { padding: 8px 4px; }
+
+    .kbd {
+        display: inline-block; min-width: 17px; text-align: center; padding: 1px 5px;
+        font-size: 10.5px; background: rgba(255,255,255,.08);
+        border: 1px solid rgba(255,255,255,.18); border-radius: 4px; margin-left: 6px;
+        color: #a9b8d0;
+    }
+    .hint { font-size: 11px; color: #7f94b8; line-height: 1.7; margin: 4px 0 8px; }
+
+    select.sel {
+        width: 100%; padding: 6px 8px; margin: 4px 0 10px; font-size: 12.5px;
+        color: #dbe6ff; background: rgba(91,140,255,.10);
+        border: 1px solid rgba(91,140,255,.30); border-radius: 8px; font-family: inherit;
+        outline: none; cursor: pointer;
+    }
+    select.sel option { background: #0f1727; color: #dbe6ff; }
+    input[type=color].color {
+        width: 46px; height: 22px; padding: 0; background: transparent;
+        border: 1px solid rgba(120,160,255,.35); border-radius: 6px; cursor: pointer;
+    }
+
+    /* ============ 帮助浮层 ============ */
+    #helpBox {
+        position: fixed; inset: 0; z-index: 10; display: flex; align-items: center;
+        justify-content: center; background: rgba(3, 6, 12, .68); backdrop-filter: blur(5px);
+    }
+    #helpBox .card {
+        background: rgba(13, 19, 33, .96); border: 1px solid rgba(120,160,255,.28);
+        border-radius: 14px; padding: 22px 28px; max-width: 520px;
+        box-shadow: 0 16px 56px rgba(0,0,0,.65);
+    }
+    #helpBox h3 { color: #9db8ff; margin-bottom: 12px; font-size: 14.5px; letter-spacing: 1px; }
+    #helpBox table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+    #helpBox td { padding: 5px 8px; border-bottom: 1px solid rgba(120,160,255,.09); color: #c6d3ec; }
+    #helpBox td:first-child { white-space: nowrap; color: #ffd27a; width: 42%; }
+    #helpBox .tip { margin-top: 10px; font-size: 11.5px; color: #8296b9; line-height: 1.75; }
+
+    /* ============ E3 分屏对比标签 ============ */
+    #compareBar {
+        position: fixed; top: 0; left: 0; right: 0; height: 46px; z-index: 4;
+        pointer-events: none; display: flex; align-items: center;
+    }
+    #compareBar .half { flex: 1 1 50%; text-align: center; }
+    #compareBar .half span {
+        display: inline-block; font-size: 12.5px; letter-spacing: 1.2px; color: #d9e6ff;
+        background: rgba(10, 14, 24, .62); padding: 4px 12px; border-radius: 6px;
+        border: 1px solid rgba(120, 160, 255, .25);
+    }
+    #compareBar .half.right span { color: #ffd9a2; border-color: rgba(255, 190, 110, .35); }
+
+    /* ============ 底部提示 ============ */
+    #bottomBar {
+        position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 5;
+        font-size: 11.5px; color: #8296b9; letter-spacing: .3px;
+        background: rgba(10, 14, 24, .5); padding: 6px 14px; border-radius: 20px;
+        border: 1px solid rgba(120,160,255,.12); backdrop-filter: blur(6px);
+        pointer-events: none; white-space: nowrap;
+    }
+    #bottomBar b { color: #ffd27a; font-weight: 500; }
+
+    .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<canvas id="glcanvas"></canvas>
+
+<div id="title">AP3<span class="sep">·</span>光照与纹理场景<span class="sep">·</span><span>光影展厅</span></div>
+
+<div id="hud"></div>
+
+<div id="compareBar" class="hidden">
+    <div class="half left"><span id="cmpLeft">Blinn-Phong</span></div>
+    <div class="half right"><span id="cmpRight">Toon</span></div>
+</div>
+
+<div id="panel" class="hidden">
+    <h2>参数面板</h2>
+    <div id="panelBody"></div>
+</div>
+
+<div id="bottomBar">左键拖动环绕 · <b>中键</b>拖动平移 · 左键单击拾取 · 滚轮缩放 · <b>H</b> 帮助</div>
+
+<div id="helpBox" class="hidden">
+    <div class="card">
+        <h3>操作说明</h3>
+        <table id="helpTable"></table>
+        <div class="tip" id="helpTip"></div>
+    </div>
+</div>
+
+<script>
+// 早期错误捕获：任何未处理异常直接显示在 HUD 上（避免"黑屏无提示"这种最难查的状态）
+(function () {
+    const KEY = "AP3_ERRORS";
+    window[KEY] = [];
+    function show(msg) {
+        window[KEY].push(msg);
+        const hud = document.getElementById("hud");
+        if (hud) {
+            hud.innerHTML = '<div style="color:#ff8a8a;font-weight:600;margin-bottom:4px">运行错误</div>' +
+                window[KEY].map(m => '<div style="color:#ffb0b0;font-size:11.5px;line-height:1.5;word-break:break-all">' + m + '</div>').join("");
+        }
+    }
+    window.addEventListener("error", e => show((e.message || "error") + " @ " + (e.filename || "").split("/").pop() + ":" + e.lineno));
+    window.addEventListener("unhandledrejection", e => show("Promise: " + (e.reason && e.reason.message ? e.reason.message : e.reason)));
+})();
+</script>
+
+<!-- 工具库（教材 Common/，AP3 扩展了 mat3 / 法线矩阵 / 源码编译） -->
+<script src="Common/MV.js?v=98"></script>
+<script src="Common/initShaders.js?v=98"></script>
+
+<!-- 配置：先静态常量，再场景内容 -->
+<script src="js/config/app-config.js?v=98"></script>
+<script src="js/config/scene-config.js?v=98"></script>
+
+<!-- 资源解析：file:// 双击打开时切到内嵌 base64，避开 WebGL 的跨源限制 -->
+<script src="js/core/assets.js?v=98"></script>
+<script>
+// 只有 file:// 才加载内嵌资源（约 3 MB）；走 http 时直接用原始图片文件，加载更快
+if (location.protocol === "file:") {
+    document.write('<script src="js/assets/assets-data.js?v=98"><\/script>');
+}
+</script>
+
+<!-- 核心：GL 封装 / 着色器程序 / 网格 -->
+<script src="js/core/gl-utils.js?v=98"></script>
+<script src="js/core/program.js?v=98"></script>
+<script src="js/core/mesh.js?v=98"></script>
+
+<!-- 几何：切线必须在注册表之前（注册表加载时立即注册内置几何） -->
+<script src="js/geometry/tangent.js?v=98"></script>
+<script src="js/geometry/primitives.js?v=98"></script>
+<script src="js/core/registry.js?v=98"></script>
+
+<!-- 场景：材质 / 光源 / 物体 / 容器 / 相机 -->
+<script src="js/scene/material.js?v=98"></script>
+<script src="js/scene/light.js?v=98"></script>
+<script src="js/scene/object.js?v=98"></script>
+<script src="js/scene/scene.js?v=98"></script>
+<script src="js/scene/camera.js?v=98"></script>
+
+<!-- 渲染：GLSL 片段 → 着色器 → 纹理 → 管线 -->
+<script src="js/render/shaders/common.js?v=98"></script>
+<script src="js/render/shaders/phong.js?v=98"></script>
+<script src="js/render/shaders/pick.js?v=98"></script>
+<script src="js/render/shaders/outline.js?v=98"></script>
+<script src="js/render/shaders/sky.js?v=98"></script>
+<script src="js/render/shaders/depth.js?v=98"></script>
+<script src="js/render/shaders/shadow-debug.js?v=98"></script>
+<script src="js/render/shaders/point-depth.js?v=98"></script>
+<script src="js/render/skybox.js?v=98"></script>
+<script src="js/render/textures.js?v=98"></script>
+<script src="js/render/shadow-map.js?v=98"></script>
+<script src="js/render/shadow-debug.js?v=98"></script>
+<script src="js/render/point-shadow.js?v=98"></script>
+<script src="js/render/renderer.js?v=98"></script>
+<script src="js/render/picker.js?v=98"></script>
+<script src="js/render/outline.js?v=98"></script>
+
+<!-- 界面 -->
+<script src="js/ui/hud.js?v=98"></script>
+<script src="js/ui/panel.js?v=98"></script>
+
+<!-- 入口（最后加载，依赖以上全部） -->
+<script src="js/main.js?v=98"></script>
+</body>
+</html>
